@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Model Heliosentrik Copernicus VR</title>
+    <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Orbitron', sans-serif; }
+        .vr-container { display: flex; width: 100vw; height: 100vh; }
+        .view { width: 50%; height: 100%; position: relative; border-right: 1px solid #222; }
+        
+        #startOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            /* CHANGED FROM RADIAL GRADIENT TO SOLID BLACK */
+            background: #000; 
+            z-index: 10000; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; color: #00FFCC; text-align: center;
+        }
+        h1 { font-size: 3.5em; letter-spacing: 8px; margin-bottom: 10px; text-shadow: 0 0 20px #00FFCC; }
+        p { font-size: 1.2em; letter-spacing: 4px; opacity: 0.8; margin-bottom: 30px; }
+        button {
+            padding: 15px 40px; font-size: 18px; cursor: pointer;
+            background: transparent; border: 2px solid #00FFCC; color: #00FFCC;
+            font-family: 'Orbitron', sans-serif; font-weight: bold; border-radius: 5px;
+            transition: 0.3s; text-transform: uppercase;
+        }
+        button:hover { background: #00FFCC; color: #000; box-shadow: 0 0 30px #00FFCC; }
+    </style>
+</head>
+<body>
+
+    <div id="startOverlay">
+        <h1>SISTEM SURIA</h1>
+        <p>EDISI COPERNICUS : 1473 - 1543</p>
+        <button onclick="startEverything()">MULA PENEROKAAN</button>
+    </div>
+
+    <div class="vr-container">
+        <div class="view">
+            <a-scene embedded vr-mode-ui="enabled: false" renderer="antialias: true">
+                <a-assets>
+                    <audio id="bgm" src="bgm.mp3" preload="auto"></audio>
+                </a-assets>
+                <a-sky color="#000"></a-sky>
+                <a-entity id="world-left"></a-entity>
+                <a-entity id="rig-left" position="0 12 28" rotation="-40 0 0">
+                    <a-camera id="cam-left" look-controls="pointerLockEnabled: true">
+                        <a-cursor color="#00FFCC" fuse="true" raycaster="objects: .clickable"></a-cursor>
+                        <a-entity id="info-left" position="0 0.4 -2" visible="false">
+                            <a-plane width="2.2" height="1.0" color="#000" opacity="0.9"></a-plane>
+                            <a-text id="txt-left" font="exo2bold" value="" color="#00FFCC" align="center" width="2.0" wrap-count="35"></a-text>
+                        </a-entity>
+                    </a-camera>
+                </a-entity>
+            </a-scene>
+        </div>
+
+        <div class="view">
+            <a-scene embedded vr-mode-ui="enabled: false" renderer="antialias: true">
+                <a-sky color="#000"></a-sky>
+                <a-entity id="world-right"></a-entity>
+                <a-entity id="rig-right" position="0 20 35" rotation="-40 0 0">
+                    <a-camera id="cam-right" look-controls="enabled: false">
+                        <a-cursor color="#00FFCC" fuse="true" raycaster="objects: .clickable"></a-cursor>
+                        <a-entity id="info-right" position="0 0.4 -2" visible="false">
+                            <a-plane width="2.2" height="1.0" color="#000" opacity="0.9"></a-plane>
+                            <a-text id="txt-right" font="exo2bold" value="" color="#00FFCC" align="center" width="2.0" wrap-count="35"></a-text>
+                        </a-entity>
+                    </a-camera>
+                </a-entity>
+            </a-scene>
+        </div>
+    </div>
+
+    <script>
+        const planetsData = [
+            {id: "p1", r: 6, speed: 0.008, name: "UTARID", color: "#F73939", radius: 0.4, fact: "Planet terdekat dengan Matahari dalam model heliosentrik."},
+            {id: "p2", r: 9, speed: 0.006, name: "ZUHRAH", color: "#5ED66A", radius: 0.6, fact: "Planet kedua dari Matahari."},
+            {id: "p3", r: 13, speed: 0.005, name: "BUMI", color: "#49BDED", radius: 0.8, isEarth: true, fact: "Mengorbit Matahari, dengan Bulan mengorbitnya."},
+            {id: "p4", r: 17, speed: 0.004, name: "MARIKH", color: "#800080", radius: 0.5, fact: "Planet keempat dari Matahari."},
+            {id: "p5", r: 23, speed: 0.003, name: "MUSYTARI", color: "#FA9B48", radius: 1.6, fact: "Gergasi Gas terbesar, kelima dari Matahari."},
+            {id: "p6", r: 29, speed: 0.002, name: "ZUHAL", color: "#B3AD44", radius: 1.3, fact: "Planet terjauh yang diketahui Copernicus."}
+        ];
+
+        const worlds = [document.querySelector('#world-left'), document.querySelector('#world-right')];
+
+        function buildScene(container) {
+            // --- TAMBAHAN BINTANG BANYAK-BANYAK (PROCEDURAL STARS) ---
+            for (let i = 0; i < 300; i++) {
+                const star = document.createElement('a-sphere');
+                const sRadius = Math.random() * 0.12 + 0.03; // Saiz berbeza
+                const dist = 60 + Math.random() * 40; // Jarak dari pusat
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos((Math.random() * 2) - 1);
+                
+                star.setAttribute('radius', sRadius);
+                star.setAttribute('color', '#FFFFFF');
+                star.setAttribute('material', 'shader: flat'); // Supaya sentiasa bercahaya
+                star.setAttribute('position', {
+                    x: dist * Math.sin(phi) * Math.cos(theta),
+                    y: dist * Math.sin(phi) * Math.sin(theta),
+                    z: dist * Math.cos(phi)
+                });
+                container.appendChild(star);
+            }
+
+            // 1. MATAHARI (PUSAT)
+            const sunGroup = document.createElement('a-entity');
+            sunGroup.setAttribute('position', '0 1.5 0');
+            const sun = document.createElement('a-sphere');
+            sun.setAttribute('radius', '2.5');
+            sun.setAttribute('color', '#FFD700');
+            sun.setAttribute('emissive', '#FF8800');
+            sun.classList.add('clickable');
+            const sunText = document.createElement('a-text');
+            sunText.setAttribute('value', 'MATAHARI');
+            sunText.setAttribute('font', 'exo2bold');
+            sunText.setAttribute('align', 'center');
+            sunText.setAttribute('position', '0 4.0 0');
+            sunText.setAttribute('width', '25');
+            sunGroup.appendChild(sun);
+            sunGroup.appendChild(sunText);
+            container.appendChild(sunGroup);
+            sun.addEventListener('mouseenter', () => updateInfo("MATAHARI\n\nPusat sistem suria dalam model heliosentrik Copernicus. Semua planet mengorbitnya."));
+            sun.addEventListener('mouseleave', clearInfo);
+
+            // 2. TEKS COPERNICUS
+            const copEntity = document.createElement('a-entity');
+            copEntity.setAttribute('position', '0 25 -20');
+            const copText = document.createElement('a-text');
+            copText.setAttribute('value', 'COPERNICUS : 1473 - 1543');
+            copText.setAttribute('font', 'exo2bold');
+            copText.setAttribute('color', '#1CFCF9');
+            copText.setAttribute('align', 'center');
+            copText.setAttribute('width', '45');
+            const copHitbox = document.createElement('a-plane');
+            copHitbox.setAttribute('width', '15');
+            copHitbox.setAttribute('height', '5');
+            copHitbox.setAttribute('material', 'opacity: 0; transparent: true');
+            copHitbox.classList.add('clickable');
+            copEntity.appendChild(copText);
+            copEntity.appendChild(copHitbox);
+            container.appendChild(copEntity);
+            copHitbox.addEventListener('mouseenter', () => updateInfo("NICOLAUS COPERNICUS\n\nAhli astronomi yang membuktikan Bumi bukan pusat alam semesta, tetapi mengelilingi Matahari."));
+            copHitbox.addEventListener('mouseleave', clearInfo);
+
+            // 3. 12 BINTANG TETAP (Sfera Bintang Tetap)
+            for (let i = 0; i < 12; i++) {
+                let angle = (i / 12) * Math.PI * 2;
+                const starIcon = document.createElement('a-text');
+                starIcon.setAttribute('value', '★');
+                starIcon.setAttribute('color', '#00FFCC');
+                starIcon.setAttribute('position', `${50 * Math.cos(angle)} 1.5 ${50 * Math.sin(angle)}`);
+                starIcon.setAttribute('scale', '12 12 12');
+                starIcon.setAttribute('align', 'center');
+                container.appendChild(starIcon);
+            }
+
+            // 4. ORBIT DAN PLANET
+            planetsData.forEach(p => {
+                const orbit = document.createElement('a-entity');
+                let pts = [];
+                for(let i=0; i<=128; i++){
+                    let ang = (i/128)*Math.PI*2;
+                    pts.push(new THREE.Vector3(p.r*Math.cos(ang), 0, p.r*Math.sin(ang)));
+                }
+                orbit.setObject3D('mesh', new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color: 0xffffff, opacity: 0.4})));
+                orbit.setAttribute('position', '0 1.5 0');
+                container.appendChild(orbit);
+
+                const pGroup = document.createElement('a-entity');
+                const sphere = document.createElement('a-sphere');
+                sphere.setAttribute('radius', p.radius);
+                sphere.setAttribute('color', p.color);
+                sphere.classList.add('clickable');
+                const nameText = document.createElement('a-text');
+                nameText.setAttribute('value', p.name);
+                nameText.setAttribute('align', 'center');
+                nameText.setAttribute('position', `0 ${p.radius + 1.2} 0`);
+                nameText.setAttribute('width', '20');
+                nameText.setAttribute('font', 'exo2bold');
+
+                pGroup.appendChild(sphere);
+                pGroup.appendChild(nameText);
+
+                if (p.isEarth) {
+                    const moon = document.createElement('a-entity');
+                    const moonSphere = document.createElement('a-sphere');
+                    moonSphere.setAttribute('radius', '0.3');
+                    moonSphere.setAttribute('color', '#C0C0C0');
+                    const moonText = document.createElement('a-text');
+                    moonText.setAttribute('value', 'BULAN');
+                    moonText.setAttribute('align', 'center');
+                    moonText.setAttribute('position', '0 0.8 0');
+                    moonText.setAttribute('width', '12');
+                    moon.appendChild(moonSphere);
+                    moon.appendChild(moonText);
+                    pGroup.appendChild(moon);
+                }
+
+                container.appendChild(pGroup);
+                p.angle = Math.random() * Math.PI * 2;
+                p.instances = p.instances || [];
+                p.instances.push(pGroup);
+
+                sphere.addEventListener('mouseenter', () => updateInfo(`${p.name}\n\n${p.fact}`));
+                sphere.addEventListener('mouseleave', clearInfo);
+            });
+        }
+
+        worlds.forEach(w => buildScene(w));
+
+        function updateInfo(txt) {
+            document.getElementById('txt-left').setAttribute('value', txt);
+            document.getElementById('txt-right').setAttribute('value', txt);
+            document.getElementById('info-left').setAttribute('visible', true);
+            document.getElementById('info-right').setAttribute('visible', true);
+        }
+
+        function clearInfo() {
+            document.getElementById('info-left').setAttribute('visible', false);
+            document.getElementById('info-right').setAttribute('visible', false);
+        }
+
+        function animate() {
+            let moonAngle = Date.now() * 0.002;
+            planetsData.forEach(p => {
+                p.angle += p.speed;
+                const x = p.r * Math.cos(p.angle);
+                const z = p.r * Math.sin(p.angle);
+                p.instances.forEach(inst => {
+                    inst.setAttribute('position', {x: x, y: 1.5, z: z});
+                    if (p.isEarth) {
+                        const m = inst.querySelector('a-entity');
+                        if(m) m.setAttribute('position', {x: 2.0 * Math.cos(moonAngle), y: 0, z: 2.0 * Math.sin(moonAngle)});
+                    }
+                });
+            });
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        function startEverything() {
+            document.getElementById('startOverlay').style.display = 'none';
+            const audio = document.getElementById('bgm');
+            audio.play().catch(e => console.log("Audio play blocked."));
+            const camLeft = document.querySelector('#cam-left');
+            const camRight = document.querySelector('#cam-right');
+            function sync() {
+                camRight.setAttribute('rotation', camLeft.getAttribute('rotation'));
+                requestAnimationFrame(sync);
+            }
+            sync();
+        }
+    </script>
+</body>
+</html>
